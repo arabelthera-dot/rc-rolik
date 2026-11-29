@@ -3,7 +3,7 @@
 Вход: yaml дня сайта (audioguide.transcript) или отдельный yaml с верхним transcript; абзацы — строки с <p>…</p>."""
 import asyncio, json, os, sys, re, subprocess, pathlib, random, time, html, hashlib
 import yaml
-from tts import synth, udar, dur, TRIES, slov_v_tekste, polnyj
+from tts import synth, udar, dur, TRIES, slov_v_tekste, polnyj, po_chastyam
 import zvuk
 
 GAP = 0.6  # пауза между абзацами, с
@@ -48,7 +48,11 @@ def abzac(path, i, voice, rate, outdir):
             if k < TRIES - 1 and not polnyj(len(words), slov_v_tekste(s)): raise RuntimeError(f"неполный ответ, слов {len(words)}/{slov_v_tekste(s)}")
             break
         except Exception as e:
-            if k == TRIES - 1: raise
+            if k == TRIES - 1:
+                # шаг 2, как у ролика (Р765): абзац по частям без знаков ударения и склейка;
+                # 01-01 Кустодиев: 6 из 14 абзацев — NoAudioReceived 6 из 6 целиком, ролик того же дня прошёл частями
+                words, bez = po_chastyam(f"абзац {i}", s, voice, rate, mp3, e), True
+                break
             p = min(3 * 2 ** k, 60) + random.uniform(0, 3)
             print(f"  абзац {i}: попытка {k + 1} из {TRIES} — {type(e).__name__}, жду {p:.0f} с", flush=True)
             time.sleep(p)
