@@ -143,7 +143,11 @@ def ozvuchit_scenu(sid, text, bez_udar, voice, rate, mp3):
         try: return popytka(bez_udar if bez else text, voice, rate, mp3), bez
         except Exception as e1: e = e1
         if k < TRIES - 1: pauza(k, sid, TRIES, e)
-    kusky = chasti(bez_udar)  # шаг 2: части без знаков ударения — на них служба отказывает чаще
+    return po_chastyam(sid, bez_udar, voice, rate, mp3, e), True
+
+def po_chastyam(sid, bez_udar, voice, rate, mp3, e):
+    """Шаг 2: фраза по частям без знаков ударения (на них служба отказывает чаще), склейка в mp3; общий для ролика и аудиогида."""
+    kusky = chasti(bez_udar)
     if len(kusky) < 2: raise NetGolosa(f"{type(e).__name__} {e}")
     print(f"  {sid}: целиком не озвучена — делю на {len(kusky)} части по знакам", flush=True)
     words, t, spisok = [], 0.0, mp3.with_suffix(".chasti.txt")
@@ -161,7 +165,7 @@ def ozvuchit_scenu(sid, text, bez_udar, voice, rate, mp3):
     for n in range(len(kusky)): mp3.with_name(f"{mp3.stem}.ch{n}.mp3").unlink(missing_ok=True)
     spisok.unlink()
     print(f"  {sid}: озвучена ПО ЧАСТЯМ ({len(kusky)})", flush=True)
-    return words, True
+    return words
 
 def main(day, voice=None):
     cfg = json.loads((ROOT / "days" / f"{day}.json").read_text())
