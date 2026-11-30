@@ -8,12 +8,30 @@
 // на двухстрочный субтитр; год на карточке длиннее y_max знаков (шаблон пишет его одной строкой, длинный — нечитаем);
 // кадр на весь экран 16:9 показывает меньше половины высоты снимка (портрет без crop — наезд срезает голову и глаза) —
 // пока предупреждение: так собраны уже показанные 19, 20, 22, 28 янв.; их кадры — смотреть глазами.
+// Замок длины (стандарт шаг 6, 29.11; ролик 01-02 вышел 7:54): ролик — 40–60 с. Есть озвучка (public/days/<день>/timeline.json,
+// total — по нему Root.tsx задаёт длину) — падает вне окна; в облаке render.mjs проверяет после tts.py, ролик не соберётся.
+// Озвучки нет — оценка по знакам say: голос читает 13,4–16,2 знака/с (05, 10, 15, 26 янв.), падает только то, что вне окна
+// при любой скорости. Без дней (proverka.yml по всем days/) длина — предупреждение: показанные дни так не пересобрать (30jan).
+// Откат: убрать dlina() и её вызов.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const LAYOUT = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'layout.json'), 'utf8'));
 const MIN_VIDNO = 0.5; // доля высоты снимка, видимая в кадре 16:9 на весь экран
+const MIN_SEK = 40, MAX_SEK = 60, ZNAKOV_MIN = 13.2, ZNAKOV_MAX = 16.5; // окно ролика и скорость голоса, знаков say в секунду
+
+// длина ролика: по timeline.json озвучки или оценка по тексту; ошибка — строка, иначе null
+export const dlina = (day, cfg) => {
+  const tl = path.join(ROOT, 'public', 'days', day, 'timeline.json');
+  if (fs.existsSync(tl)) {
+    const t = JSON.parse(fs.readFileSync(tl, 'utf8')).total;
+    return t < MIN_SEK || t > MAX_SEK ? `${day}: ролик ${t.toFixed(1)} с по озвучке (public/days/${day}/timeline.json) — нужно ${MIN_SEK}–${MAX_SEK} с; убери или добавь факт в сценарии и переозвучь (ozvuchka=true)` : null;
+  }
+  const n = cfg.segments.reduce((k, s) => k + String(s.say ?? '').length, 0);
+  const ot = n / ZNAKOV_MAX, del = n / ZNAKOV_MIN;
+  return ot > MAX_SEK || del < MIN_SEK ? `${day}: озвучки нет, ${n} знаков say — ролик выйдет ${ot.toFixed(0)}–${del.toFixed(0)} с, нужно ${MIN_SEK}–${MAX_SEK} с` : null;
+};
 
 // ширина и высота JPEG/PNG без сторонних пакетов
 const imgSize = (file) => {
@@ -38,9 +56,11 @@ export const checkLayout = () => {
     : [];
 };
 
-export const checkDay = (day) => {
+export const checkDay = (day, vse = false) => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'days', `${day}.json`), 'utf8'));
   const errors = [], warnings = [];
+  const dl = dlina(day, cfg);
+  if (dl) (vse ? warnings : errors).push(dl);
   // Р819: каждый кадр images лежит в репо — layers.py в облаке берёт их только оттуда (02feb, 23feb, 24feb ушли в render без kadry/)
   for (const [key, im] of Object.entries(cfg.images || {}))
     if (!fs.existsSync(path.join(ROOT, im.src))) errors.push(`${day}, кадр ${key}: нет файла ${im.src} в репо — layers.py в облаке упадёт; положи его в kadry/${day}/ и закоммить`);
@@ -91,10 +111,10 @@ export const checkDay = (day) => {
   return {errors, warnings};
 };
 
-export const checkDays = (days) => {
+export const checkDays = (days, vse = false) => {
   let errors = checkLayout();
   for (const day of days) {
-    const r = checkDay(day);
+    const r = checkDay(day, vse);
     r.warnings.forEach((w) => console.warn(`предупреждение: ${w}`));
     errors = errors.concat(r.errors);
   }
@@ -105,6 +125,6 @@ export const checkDays = (days) => {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const days = process.argv.length > 2 ? process.argv.slice(2)
     : fs.readdirSync(path.join(ROOT, 'days')).filter((f) => f.endsWith('.json')).map((f) => f.replace('.json', '')).sort();
-  if (!checkDays(days)) process.exit(1);
+  if (!checkDays(days, process.argv.length <= 2)) process.exit(1);
   console.log(`проверка сценариев: ${days.length} дн., ошибок нет`);
 }
