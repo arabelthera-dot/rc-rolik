@@ -23,7 +23,7 @@ const RAW = `https://raw.githubusercontent.com/arabelthera-dot/rc-site/${REF ===
 const ZNAKOV_V_SEK = 13.2; // как scenarij.mjs: оценка длины по знакам озвучки
 export const MIN_SEK = 15, MAX_SEK = 20;
 const MIN_VYPUSKOV = 3, MAX_VYPUSKOV = 5;
-const ZUM_SHIR = 0.3; // деталь в выпуске — доля ширины картины (у ролика дня 0,38: загадке нужно крупнее)
+const ZUM_SHIR = [0.3, 0.22, 0.16]; // деталь — доля ширины картины (у ролика дня 0,38: загадке крупнее); точка не в полосе 9:16 — уже
 const KONEC = { id: 'cta', say: 'Вся картина — на сайте «Русская цивилизация».', show: 'Вся картина — на сайте «Русская цивилизация»', image: null, fx: 'endcard', labels: { deco: 'none' } };
 const argi = process.argv.slice(2);
 const PROBA = argi.includes('--proba');
@@ -53,11 +53,18 @@ const razmer = (b) => {
   }
   return null;
 };
-// crop 16:9 вокруг точки, в пределах картины (как zumCrop scenarij.mjs)
+// crop 16:9 вокруг точки, в пределах картины (как zumCrop scenarij.mjs). Шаблон кладёт кадр objectFit: cover (Video.tsx) —
+// в 9:16 видна средняя полоса crop шириной (9/16)/(16/9) ≈ 32 %; точка у края картины туда не попадает, тогда crop уже,
+// не помогло и на 0,16 — null (выпуск не пишется: в телефоне детали не видно).
 const crop = (x, y, r) => {
-  const w = ZUM_SHIR, h = Math.min(1, (w * r.w) / r.h * (9 / 16));
-  const x0 = Math.min(Math.max(x - w / 2, 0), 1 - w), y0 = Math.min(Math.max(y - h / 2, 0), 1 - h);
-  return [x0, y0, x0 + w, y0 + h].map((v) => +v.toFixed(3));
+  for (const w of ZUM_SHIR) {
+    const h = Math.min(1, (w * r.w) / r.h * (9 / 16));
+    const x0 = Math.min(Math.max(x - w / 2, 0), 1 - w), y0 = Math.min(Math.max(y - h / 2, 0), 1 - h);
+    const polosa = Math.min(1, (9 / 16) / ((w * r.w) / (h * r.h))), u = (x - x0) / w, v = (y - y0) / h;
+    const vidnoV = Math.abs(u - 0.5) <= polosa / 2 * 0.8, vidnoG = Math.abs(v - 0.5) <= 0.4;
+    if (vidnoV && vidnoG) return [x0, y0, x0 + w, y0 + h].map((c) => +c.toFixed(3));
+  }
+  return null;
 };
 const chistyj = (s) => String(s ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().replace(/([^.!?…»]»*)$/, '$1.');
 const pervoe = (s) => chistyj(s).match(/^.+?[.!?…](?=\s+[А-ЯЁ«]|$)/)?.[0] ?? chistyj(s);
@@ -99,6 +106,8 @@ async function den(key) {
   const gotovo = [], mimo = [];
   for (const det of dets) {
     if (gotovo.length >= MAX_VYPUSKOV) break;
+    const kr = crop(+det.x, +det.y, r);
+    if (!kr) { mimo.push(`«${det.t ?? det.n}»: точка ${det.x}, ${det.y} у края картины — в кадре телефона 9:16 не видна`); continue; }
     const segs = VARIANTY.map(([dl, dg]) => vypusk(det, { nazv, avtor }, dl, dg)).find((s) => sek(s) >= MIN_SEK && sek(s) <= MAX_SEK);
     const imya = det.t ?? det.n;
     if (!segs) { mimo.push(`«${imya}»: ${sek(vypusk(det, { nazv, avtor }, false)).toFixed(1)}–${sek(vypusk(det, { nazv, avtor }, true, true)).toFixed(1)} с, нужно ${MIN_SEK}–${MAX_SEK}`); continue; }
@@ -115,7 +124,7 @@ async function den(key) {
         segments: segs,
         images: {
           kartina: { src: f, parallax: false },
-          detal: { src: f, parallax: false, crop: crop(+det.x, +det.y, r) },
+          detal: { src: f, parallax: false, crop: kr },
         },
       },
     });
@@ -138,7 +147,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     if (d.otkaz) { plohih++; console.log(`✗ ${key}: ${d.otkaz}`); continue; }
     console.log(`✓ ${key}: выпусков ${d.gotovo.length} из ${d.vsego} деталей зума`);
     for (const v of d.gotovo) console.log(`  ${v.id} ~${v.dlit} с — «${v.imya}»`);
-    for (const m of d.mimo) console.log(`  мимо окна: ${m}`);
+    for (const m of d.mimo) console.log(`  мимо: ${m}`);
     if (PROBA || !KUDA) continue;
     fs.mkdirSync(path.join(KUDA, 'days'), { recursive: true });
     for (const v of d.gotovo) {
