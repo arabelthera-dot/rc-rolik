@@ -13,16 +13,18 @@
 // Озвучки нет — оценка по знакам say: голос читает 13,4–16,2 знака/с (05, 10, 15, 26 янв.), падает только то, что вне окна
 // при любой скорости. Без дней (proverka.yml по всем days/) длина — предупреждение: показанные дни так не пересобрать (30jan).
 // Откат: убрать dlina() и её вызов.
+// Ролик-загадка (cfg.vid = 'zagadka', scripts/zagadki.mjs, Р909 п.26) — окно 15–20 с; у прочих — прежнее 40–60.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const LAYOUT = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'layout.json'), 'utf8'));
 const MIN_VIDNO = 0.5; // доля высоты снимка, видимая в кадре 16:9 на весь экран
-const MIN_SEK = 40, MAX_SEK = 60, ZNAKOV_MIN = 13.2, ZNAKOV_MAX = 16.5; // окно ролика и скорость голоса, знаков say в секунду
+const OKNO_MIN = 40, OKNO_MAX = 60, ZNAKOV_MIN = 13.2, ZNAKOV_MAX = 16.5; // окно ролика и скорость голоса, знаков say в секунду
 
 // длина ролика: по timeline.json озвучки или оценка по тексту; ошибка — строка, иначе null
 export const dlina = (day, cfg) => {
+  const [MIN_SEK, MAX_SEK] = cfg.vid === 'zagadka' ? [15, 20] : [OKNO_MIN, OKNO_MAX];
   const tl = path.join(ROOT, 'public', 'days', day, 'timeline.json');
   if (fs.existsSync(tl)) {
     const t = JSON.parse(fs.readFileSync(tl, 'utf8')).total;
