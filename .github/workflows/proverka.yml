@@ -69,6 +69,9 @@ jobs:
       # Р819: сценарии days/*.json проверяются на чистой копии репо — кадр, не попавший в коммит, ловится до render.yml
       - name: node scripts/check.mjs
         run: node scripts/check.mjs
+      # r993: zamok-huk читает yaml страницы dni-shablon — нужен js-yaml из package-lock
+      - name: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: замок хука
         env:
           GITHUB_TOKEN: ${{ github.token }}  # Р765: список открытых заявок rc-site — хук из заявки страницы (r763)
