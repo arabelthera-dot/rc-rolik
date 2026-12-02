@@ -67,6 +67,11 @@ jobs:
           imya=$(jq -r '.imya // empty' <<<"$s"); muzei=$(jq -r '.muzei // empty' <<<"$s"); reestr=$(jq -r '.reestr // empty' <<<"$s")
           # imya — ключ выпуска в реестре сайта: только латиница, и начинается с ДДмес дня (скопированный чужой sajt не перезапишет чужой ролик)
           ddmes=$(grep -o '[0-9][0-9][a-z][a-z][a-z]' <<<"$DAY" | head -1)
+          # день вида ММ-ДД (музей искусства: 01-08) — тот же ДДмес: 08jan
+          if [ -z "$ddmes" ] && [[ $DAY =~ ^([0-9]{2})-([0-9]{2}) ]]; then
+            mes=(jan feb mar apr may jun jul aug sep oct nov dec)
+            ddmes=${BASH_REMATCH[2]}${mes[10#${BASH_REMATCH[1]}-1]}
+          fi
           if ! grep -Eq '^[a-z0-9-]+$' <<<"$imya$muzei$reestr" || [ -z "$muzei" ] || [ -z "$reestr" ] || [ "${imya#"$ddmes"-}" = "$imya" ]; then
             echo "::error::days/$DAY.json: sajt $s — нужны muzei, reestr, imya латиницей, imya начинается с $ddmes-"; exit 1
           fi
