@@ -3,8 +3,8 @@
 Вход: yaml дня сайта (audioguide.transcript) или отдельный yaml с верхним transcript; абзацы — строки с <p>…</p>."""
 import asyncio, json, os, sys, re, subprocess, pathlib, random, time, html, hashlib
 import yaml
-from tts import synth, udar, dur, TRIES, slov_v_tekste, polnyj, po_chastyam
-import zvuk
+from tts import synth, udar, dur, TRIES, slov_v_tekste, polnyj, po_chastyam, NetGolosa
+import zvuk, zapasnoj_golos
 
 GAP = 0.6  # пауза между абзацами, с
 BEZ_UDAR = 3  # из TRIES попыток — последние без знаков ударения (r685)
@@ -26,6 +26,7 @@ def klyuch(path, i, voice, rate):
 def v_kesh(outdir, i):
     """Абзац озвучен полностью (та же мерка, что в skleika) — его можно класть в кэш (Р784)."""
     m = json.loads((pathlib.Path(outdir) / f"p{i}.json").read_text())
+    if m.get("zapasnoj"): return False  # Piper вместо отказавшего edge-tts — в кэш под ключом edge-tts не кладём, как в tts.py
     return polnyj(m["slov_golos"], m["slov_tekst"])
 
 def abzac(path, i, voice, rate, outdir):
@@ -35,8 +36,9 @@ def abzac(path, i, voice, rate, outdir):
     i = int(i); s = txt[i]
     out = pathlib.Path(outdir); out.mkdir(parents=True, exist_ok=True)
     mp3 = out / f"p{i}.mp3"
-    bez = False
-    for k in range(TRIES):  # повтор с растущей паузой, как в tts.py (r260, r264)
+    bez = zap = False
+    # голос «piper» — сразу Piper, без edge-tts (Р994: Microsoft с 02.12 отдаёт NoAudioReceived); временно, до голоса Сергея
+    for k in range(0 if voice == "piper" else TRIES):  # повтор с растущей паузой, как в tts.py (r260, r264)
         # знак ударения U+0301 из udareniya.json служба иногда не берёт: ns-02-01 абзац 4 — 0 из 6 со знаками, 5 из 6 без (r685);
         # последние BEZ_UDAR попыток — без знаков, гид не застревает; в p<i>.json и сводке — bez_udarenij
         bez = k >= TRIES - BEZ_UDAR
@@ -51,16 +53,21 @@ def abzac(path, i, voice, rate, outdir):
             if k == TRIES - 1:
                 # шаг 2, как у ролика (Р765): абзац по частям без знаков ударения и склейка;
                 # 01-01 Кустодиев: 6 из 14 абзацев — NoAudioReceived 6 из 6 целиком, ролик того же дня прошёл частями
-                words, bez = po_chastyam(f"абзац {i}", s, voice, rate, mp3, e), True
+                try: words, bez = po_chastyam(f"абзац {i}", s, voice, rate, mp3, e), True
+                except NetGolosa as e2:  # шаг 4, как у ролика (п.92): Piper, если включён (ZAPASNOJ_GOLOS=piper), иначе точная причина
+                    if not zapasnoj_golos.vklyuchen(): raise
+                    print(f"  абзац {i}: edge-tts не ответил ({e2}) — запасной голос Piper {zapasnoj_golos.GOLOS}", flush=True)
+                    voice, zap = "piper", True
                 break
             p = min(3 * 2 ** k, 60) + random.uniform(0, 3)
             print(f"  абзац {i}: попытка {k + 1} из {TRIES} — {type(e).__name__}, жду {p:.0f} с", flush=True)
             time.sleep(p)
+    if voice == "piper": words = zapasnoj_golos.ozvuchit(udar(s), rate, mp3)  # знаки ударения Piper слышит
     if PAUZY: zvuk.pauzy(mp3)  # до замера длительности: начала абзацев в <den>.json — по сжатому звуку
     # все ли фразы озвучены: число слов от службы против слов в тексте
     src = slov_v_tekste(s)
     d = dur(mp3)
-    (out / f"p{i}.json").write_text(json.dumps({"i": i, "dur": round(d, 2), "slov_tekst": src, "slov_golos": len(words), "bez_udarenij": bez}))
+    (out / f"p{i}.json").write_text(json.dumps({"i": i, "dur": round(d, 2), "slov_tekst": src, "slov_golos": len(words), "bez_udarenij": bez, **({"zapasnoj": zapasnoj_golos.GOLOS} if zap else {})}))
     print(f"  абзац {i}: {d:5.1f} с, слов {len(words)}/{src}" + (" — БЕЗ знаков ударения" if bez else ""), flush=True)
 
 def skleika(path, voice, rate, outdir, den=""):
