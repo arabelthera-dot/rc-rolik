@@ -1,11 +1,12 @@
 // Замок сценария (r544 п.5, Р534/Р536; Р765 — все музеи): хук ролика = хук утверждённой карточки дня дословно.
 // Для каждого days/*.json (музей и дата — как в scripts/huk-iz-kartochki.mjs): первая сцена — id hook; её текст (show, а нет — say без знаков ударения) совпадает
-// с полем hook карточки rc-site src/content/days/<музей>/ММ-ДД.json (ветка main или открытая заявка, которая правит эту карточку). Кадры сцен дней nsДДмес — только kadry/<день>/ этого дня.
+// с полем hook карточки rc-site src/content/days/<музей>/ММ-ДД.json (есть страница dni-shablon/<музей>/ММ-ДД.yaml — её lead.hook) (ветка main или открытая заявка, которая правит эту карточку). Кадры сцен дней nsДДмес — только kadry/<день>/ этого дня.
 // Расхождение, нет карточки или кадра → код 1, проверка заявки красная.
 // Запуск: node scripts/zamok-huk.mjs [день ...] (без дней — все days/*.json). RC_SITE=<путь> — карточки из своей копии сайта.
 // Откат: удалить файл и шаг «замок хука» в .github/workflows/proverka.yml.
 import fs from 'node:fs';
 import path from 'node:path';
+import yaml from 'js-yaml';
 import { denSajta } from './huk-iz-kartochki.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -24,6 +25,9 @@ export const kluchDnya = (id) => {
 };
 
 export async function kartochka(key, muzei = 'ne-sdayutsya', ref = REF) {
+  // страница нового образца (dni-shablon/<музей>/ММ-ДД.yaml, хук — lead.hook) главнее старой карточки days/: у 01-04 искусства там другая картина
+  const nov = await shablon(key, muzei, ref);
+  if (nov) return nov;
   if (process.env.RC_SITE) {
     const f = path.join(process.env.RC_SITE, 'src/content/days', muzei, `${key}.json`);
     return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
@@ -32,6 +36,20 @@ export async function kartochka(key, muzei = 'ne-sdayutsya', ref = REF) {
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`rc-site ${ref} ${key}.json: HTTP ${r.status}`);
   return r.json();
+}
+
+async function shablon(key, muzei, ref) {
+  let tekst = null;
+  if (process.env.RC_SITE) {
+    const f = path.join(process.env.RC_SITE, 'src/content/dni-shablon', muzei, `${key}.yaml`);
+    if (fs.existsSync(f)) tekst = fs.readFileSync(f, 'utf8');
+  } else {
+    const r = await fetch(`${RAW}/${ref}/src/content/dni-shablon/${muzei}/${key}.yaml`);
+    if (r.ok) tekst = await r.text();
+    else if (r.status !== 404) throw new Error(`rc-site ${ref} dni-shablon ${key}.yaml: HTTP ${r.status}`);
+  }
+  const hook = tekst && yaml.load(tekst)?.lead?.hook;
+  return hook ? { hook } : null;
 }
 
 // ветки открытых заявок rc-site (не черновики, не из чужих копий) — как zayavki() в scripts/avto.py (r763)
