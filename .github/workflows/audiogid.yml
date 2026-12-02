@@ -19,8 +19,12 @@ on:
         description: "ветка rc-site, откуда взять yaml (пусто — файл из этого репо)"
         default: ""
       golos:
-        description: "голос edge-tts"
+        description: "голос edge-tts; piper — сразу бесплатный Piper ru_RU-dmitri-medium без edge-tts (Р994, временно до голоса Сергея)"
         default: "ru-RU-DmitryNeural"
+      zapasnoj_golos:
+        description: "edge-tts не ответил после всех повторов и по частям — абзац озвучивает Piper, как zapasnoj_golos в render.yml (п.92); по умолчанию выключено"
+        type: boolean
+        default: false
       temp:
         description: "скорость edge-tts"
         default: "+18%"
@@ -138,6 +142,8 @@ jobs:
           F: ${{ steps.vhod.outputs.f }}
           I: ${{ matrix.i }}
         run: echo "k=$(python scripts/audiogid.py klyuch "$F" "$I" "$GOLOS" "$TEMP")" >> "$GITHUB_OUTPUT"
+      - if: inputs.zapasnoj_golos || inputs.golos == 'piper'
+        run: pip install -q piper-tts==1.8.0
       - id: kesh
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -151,6 +157,8 @@ jobs:
         run: echo "абзац $I — из кэша, в edge-tts не хожу" | tee -a "$GITHUB_STEP_SUMMARY"
       - if: steps.kesh.outputs.cache-hit != 'true'
         run: python scripts/audiogid.py abzac '${{ steps.vhod.outputs.f }}' ${{ matrix.i }} "$GOLOS" "$TEMP" out/audiogid
+        env:
+          ZAPASNOJ_GOLOS: ${{ inputs.zapasnoj_golos && 'piper' || '' }}
       - id: polnyj
         if: steps.kesh.outputs.cache-hit != 'true'
         env:
