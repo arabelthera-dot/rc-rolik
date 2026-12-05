@@ -92,6 +92,9 @@ def zayavki(site):
     return out
 
 def rid(muzei, key):
+    # как scripts/scenarij.mjs (MUZEI): искусство — ММ-ДД (klyuchDnya), ДДмес занят изобретениями (r1032)
+    if muzei == "iskusstvo":
+        return key
     mm, dd = key.split("-")
     return ("ns" if muzei == "ne-sdayutsya" else "") + dd + MES[int(mm) - 1]
 
@@ -100,6 +103,8 @@ def rid(muzei, key):
 def huk_kartochki(chit, i):
     m = re.fullmatch(r"(\d\d)([a-z]{3})", i)
     b = chit(f"src/content/days/izobreteniya/{MES.index(m[2]) + 1:02d}-{m[1]}.json") if m and m[2] in MES else None
+    if re.fullmatch(r"\d\d-\d\d", i):  # искусство: хук тоже из карточки (huk-iz-kartochki.mjs), ключ как в otpravka-dnya.mjs
+        b = chit(f"src/content/days/iskusstvo/{i}.json")
     return (json.loads(b).get("hook") or "").strip() if b else ""
 
 def kluch_izob(chit, p):
