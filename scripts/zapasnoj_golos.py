@@ -1,5 +1,5 @@
 """Запасной голос (п.92): edge-tts не отвечает после всех повторов tts.py — сцену озвучивает локальный бесплатный Piper.
-Выключен по умолчанию; включает ZAPASNOJ_GOLOS=piper (в render.yml — вход zapasnoj_golos). Голос — PIPER_GOLOS
+Включает ZAPASNOJ_GOLOS=piper (в render.yml — вход zapasnoj_golos, по умолчанию выкл.; в audiogid.yml — вкл., Piper после 2 отказов edge-tts, Р1032). Голос — PIPER_GOLOS
 (ru_RU-dmitri-medium; есть ru_RU-irina-medium, ru_RU-denis-medium, ru_RU-ruslan-medium), модель кладётся в .piper/golosa/.
 Piper не отдаёт границ слов — время слова раскладывается внутри предложения по длине слова (для подписей хватает).
 Проба: PYTHONPATH=<где piper-tts> python scripts/zapasnoj_golos.py "текст" out.mp3"""

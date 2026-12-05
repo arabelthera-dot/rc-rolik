@@ -8,6 +8,9 @@ import zvuk, zapasnoj_golos
 
 GAP = 0.6  # пауза между абзацами, с
 BEZ_UDAR = 3  # из TRIES попыток — последние без знаков ударения (r685)
+# Р1032 п.2: запасной голос включён (в audiogid.yml — по умолчанию) — после OTKAZOV отказов edge-tts абзац сразу озвучивает Piper,
+# без остальных повторов, частей и ручного --failed; 02.12 Microsoft отказывал всем дням с 10:06, повторы тратили ~1,5 мин на абзац
+OTKAZOV = 2  # попытка со знаками ударения и попытка без знаков (r685)
 PAUZY = os.environ.get("AUDIO_PAUZY") == "1"  # r713 п.64: обрезка тишины по краям абзаца и паузы > 0,7 с; по умолчанию выкл.
 
 def abzacy(path):
@@ -37,20 +40,27 @@ def abzac(path, i, voice, rate, outdir):
     out = pathlib.Path(outdir); out.mkdir(parents=True, exist_ok=True)
     mp3 = out / f"p{i}.mp3"
     bez = zap = False
+    avto = zapasnoj_golos.vklyuchen()
+    tries = OTKAZOV if avto else TRIES
     # голос «piper» — сразу Piper, без edge-tts (Р994: Microsoft с 02.12 отдаёт NoAudioReceived); временно, до голоса Сергея
-    for k in range(0 if voice == "piper" else TRIES):  # повтор с растущей паузой, как в tts.py (r260, r264)
+    for k in range(0 if voice == "piper" else tries):  # повтор с растущей паузой, как в tts.py (r260, r264)
         # знак ударения U+0301 из udareniya.json служба иногда не берёт: ns-02-01 абзац 4 — 0 из 6 со знаками, 5 из 6 без (r685);
-        # последние BEZ_UDAR попыток — без знаков, гид не застревает; в p<i>.json и сводке — bez_udarenij
-        bez = k >= TRIES - BEZ_UDAR
+        # последние BEZ_UDAR попыток (из двух при запасном голосе — вторая) — без знаков; в p<i>.json и сводке — bez_udarenij
+        bez = k >= tries - min(BEZ_UDAR, tries - 1)
         try:
             words = asyncio.run(synth(s if bez else udar(s), voice, rate, mp3))
             if not words or mp3.stat().st_size < 1000: raise RuntimeError("пустой ответ")
             # неполный ответ — тот же повтор (Р789): раньше брался с первой попытки и валил skleika «не полностью»;
             # после последней попытки остаётся последний ответ, мерка в skleika прежняя
-            if k < TRIES - 1 and not polnyj(len(words), slov_v_tekste(s)): raise RuntimeError(f"неполный ответ, слов {len(words)}/{slov_v_tekste(s)}")
+            # при запасном голосе неполный ответ и на последней попытке — отказ: абзац уходит в Piper, а не валит skleika
+            if (k < tries - 1 or avto) and not polnyj(len(words), slov_v_tekste(s)): raise RuntimeError(f"неполный ответ, слов {len(words)}/{slov_v_tekste(s)}")
             break
         except Exception as e:
-            if k == TRIES - 1:
+            if k == tries - 1 and avto:  # Р1032 п.2: второй отказ — Piper в том же прогоне
+                print(f"  абзац {i}: edge-tts отказал {tries} раза ({type(e).__name__}: {e}) — запасной голос Piper {zapasnoj_golos.GOLOS}", flush=True)
+                voice, zap, bez = "piper", True, False  # Piper слышит знаки ударения
+                break
+            if k == tries - 1:
                 # шаг 2, как у ролика (Р765): абзац по частям без знаков ударения и склейка;
                 # 01-01 Кустодиев: 6 из 14 абзацев — NoAudioReceived 6 из 6 целиком, ролик того же дня прошёл частями
                 try: words, bez = po_chastyam(f"абзац {i}", s, voice, rate, mp3, e), True
@@ -60,7 +70,7 @@ def abzac(path, i, voice, rate, outdir):
                     voice, zap = "piper", True
                 break
             p = min(3 * 2 ** k, 60) + random.uniform(0, 3)
-            print(f"  абзац {i}: попытка {k + 1} из {TRIES} — {type(e).__name__}, жду {p:.0f} с", flush=True)
+            print(f"  абзац {i}: попытка {k + 1} из {tries} — {type(e).__name__}, жду {p:.0f} с", flush=True)
             time.sleep(p)
     if voice == "piper": words = zapasnoj_golos.ozvuchit(udar(s), rate, mp3)  # знаки ударения Piper слышит
     if PAUZY: zvuk.pauzy(mp3)  # до замера длительности: начала абзацев в <den>.json — по сжатому звуку
