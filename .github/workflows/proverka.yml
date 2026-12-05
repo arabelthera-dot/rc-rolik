@@ -72,6 +72,16 @@ jobs:
       # r993: zamok-huk читает yaml страницы dni-shablon — нужен js-yaml из package-lock
       - name: npm ci
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # Р1035 п.17: сценарий искусства в репо (days/ММ-ДД.json) — ровно выход scenarij.mjs из файла дня rc-site main;
+      # ручная правка мимо сценария — ::error с номером сцены и обоими текстами
+      - name: сценарий искусства = файл дня
+        run: |
+          rc=0
+          while IFS= read -r -d '' f; do
+            d=$(basename "$f" .json)
+            node scripts/scenarij.mjs "$d" --muzej=iskusstvo --sverit || rc=1
+          done < <(git ls-files -z 'days/[0-9][0-9]-[0-9][0-9].json')
+          exit "$rc"
       - name: замок хука
         env:
           GITHUB_TOKEN: ${{ github.token }}  # Р765: список открытых заявок rc-site — хук из заявки страницы (r763)

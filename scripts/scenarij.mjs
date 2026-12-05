@@ -129,6 +129,33 @@ const razmer = (b) => {
   return null;
 };
 
+// Карточка дня ссылается на картину полем `kartina: <id>` (Р968 п.2) — снимок берётся из карточки картины
+// src/data/kartiny/<музей>/<id>.json по правилу сайта zapolnitIzKartochek (src/lib/kartiny.mjs): под ключом zum — snimki.zum,
+// иначе snimki.oblozhka; своё поле карточки дня главнее. Модуль сайта не импортируется — он тянет astro/zod, которого
+// в облаке ролика нет; отсюда берутся только src, width, height. Нет карточки картины — день не пишется (как сборка сайта).
+async function izKartochek(st) {
+  const nado = [];
+  const obhod = (v, rol) => {
+    if (Array.isArray(v)) return v.forEach((x) => obhod(x, rol));
+    if (!v || typeof v !== 'object') return;
+    if (typeof v.kartina === 'string') nado.push([v, rol]);
+    for (const [kl, x] of Object.entries(v)) if (x && typeof x === 'object') obhod(x, kl);
+  };
+  obhod(st, '');
+  const kesh = new Map();
+  for (const [v, rol] of nado) {
+    if (!kesh.has(v.kartina)) {
+      const t = await sajt(`src/data/kartiny/${MUZEJ}/${v.kartina}.json`);
+      kesh.set(v.kartina, t == null ? null : JSON.parse(t));
+    }
+    const k = kesh.get(v.kartina);
+    if (!k) return `kartina: ${v.kartina} — нет карточки src/data/kartiny/${MUZEJ}/${v.kartina}.json`;
+    const s = rol === 'zum' ? k.snimki?.zum : k.snimki?.oblozhka;
+    if (s) for (const pole of ['src', 'width', 'height']) if (v[pole] === undefined) v[pole] = s[pole];
+  }
+  return null;
+}
+
 async function denOdin(key) {
   const [mm, dd] = key.split('-');
   const id = KLYUCH_DNYA ? key : `${PREF}${dd}${MES[+mm - 1]}`;
@@ -137,7 +164,9 @@ async function denOdin(key) {
   const utv = await izUtverzhdeno(yaml.load(yt), key);
   if (utv.oshibki.length) return { id, key, otkaz: utv.oshibki.join('; ') };
   const st = utv.syroe;
-  const huk = String(st.lead?.hook ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  const netKartiny = await izKartochek(st);
+  if (netKartiny) return { id, key, otkaz: netKartiny };
+  const huk =String(st.lead?.hook ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   if (!huk) return { id, key, otkaz: `нет lead.hook в src/content/dni-shablon/${MUZEJ}/${key}.yaml` };
   if (!st.oblozhka?.src) return { id, key, otkaz: 'нет обложки страницы (oblozhka.src) для сцены хука' };
 

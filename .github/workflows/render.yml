@@ -20,6 +20,8 @@
 # (ДДмес) собирает scripts/scenarij.mjs --muzej=izobreteniya, как НС: хук — lead.hook, факты — со страницы. После сборки
 # scenarij.mjs --sverit сверяет сценарий с файлом дня; расхождение — ::error с номером сцены и обоими текстами, день красный.
 # Откат: переменная репозитория SCENARIJ_IZ_DNYA=0 — изобретения снова через huk-iz-kartochki.mjs.
+# Р1035 п.17 (05.12.2026): дни искусства (ММ-ДД) так же собирает scenarij.mjs --muzej=iskusstvo и сверяет --sverit;
+# ручной правки сценария в репо больше нет. Откат — тот же SCENARIJ_IZ_DNYA=0 (искусство снова через huk-iz-kartochki.mjs).
 # Сценарий из заявки страницы (r763, Р763): -f vetka_sajta=<ветка заявки rc-site> — scenarij.mjs берёт карточку, yaml
 # и копию утверждённого из этой ветки (RC_SITE_REF), ролик собирается до слияния страницы; ставит avto.py по открытой
 # заявке дня. По умолчанию main — как раньше. Откат: убрать вход vetka_sajta и строку RC_SITE_REF.
@@ -158,6 +160,15 @@ jobs:
               exit 1
             fi
             node scripts/scenarij.mjs "$key" --muzej=izobreteniya --sverit || exit 1
+            exit 0
+          fi
+          # Р1035 п.17: искусство (ММ-ДД) — сценарий целиком из файла дня rc-site, как изобретения; ручная копия в репо не озвучивается
+          if echo "$DEN" | grep -Eq '^[0-9]{2}-[0-9]{2}$' && [ "$SCENARIJ_IZ_DNYA" != 0 ]; then
+            if ! node scripts/scenarij.mjs "$DEN" --muzej=iskusstvo --zamenit; then
+              echo "::error::$DEN: сценарий не собран из файла дня rc-site ${RC_SITE_REF:-main} src/content/dni-shablon/iskusstvo/$DEN.yaml (причина — строка ✗ выше); старый сценарий не озвучивается, ролика дня нет"
+              exit 1
+            fi
+            node scripts/scenarij.mjs "$DEN" --muzej=iskusstvo --sverit || exit 1
             exit 0
           fi
           # Р765: остальные музеи — сценарий из репо, но хук первой сцены дословно из карточки rc-site main
