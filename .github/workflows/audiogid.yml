@@ -22,9 +22,9 @@ on:
         description: "голос edge-tts; piper — сразу бесплатный Piper ru_RU-dmitri-medium без edge-tts (Р994, временно до голоса Сергея)"
         default: "ru-RU-DmitryNeural"
       zapasnoj_golos:
-        description: "edge-tts не ответил после всех повторов и по частям — абзац озвучивает Piper, как zapasnoj_golos в render.yml (п.92); по умолчанию выключено"
+        description: "после 2 отказов edge-tts абзац сам озвучивает Piper в том же прогоне (Р1032 п.2); false — прежние 6 повторов и по частям без Piper"
         type: boolean
-        default: false
+        default: true
       temp:
         description: "скорость edge-tts"
         default: "+18%"
